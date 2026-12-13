@@ -385,7 +385,7 @@ function ws_config_write($cfg)
      * Seitenaufruf in der Luecke die Zweitschrift mit den Vorgabewerten.
      *
      * Fail closed: im Zweifel nicht schreiben. Der Aufrufer meldet den
-     * Fehlschlag, ein stiller Vorgabewert waere eine Annahme (CLAUDE.md 4). */
+     * Fehlschlag, ein stiller Vorgabewert waere eine Annahme (Hausregeln 4). */
     if (ws_upgrade_laeuft()) {
         return false;
     }

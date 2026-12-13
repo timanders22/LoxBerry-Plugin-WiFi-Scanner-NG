@@ -310,7 +310,7 @@ if [ -d "$KONF" ]; then
     else
         CP_RC=$?
     fi
-    # Die Wirkung pruefen, nicht den Rueckgabewert allein (CLAUDE.md, 2).
+    # Die Wirkung pruefen, nicht den Rueckgabewert allein (Hausregeln, 2).
     ABWEICHEND=$( { cd "$KONF" && find . -type f | while IFS= read -r f; do
                       cmp -s "$f" "$NEU/config/$f" || printf '%s ' "${f#./}"
                   done; } 2>/dev/null || echo "(Konfiguration nicht lesbar)" )

@@ -1978,7 +1978,7 @@ $ws_add(ws_t('TEST.P_WERKZEUGE'), $ws_wschlecht ? 0 : 1, implode('<br>', $ws_wte
  * liegengeblieben ist, weil eine Installation abgebrochen wurde. Die zweite
  * ist kein Fehler, aber sie erklaert, warum der Listener zwischenzeitlich
  * nicht startete - und ohne diese Zeile sucht der Betreiber danach im
- * Dunkeln. CLAUDE.md, Abschnitt 6: zu jeder Regel gehoert das Werkzeug, das
+ * Dunkeln. Hausregeln, Abschnitt 6: zu jeder Regel gehoert das Werkzeug, das
  * sie findet.
  *
  * ZWEITE Quelle: der Ablageort wird angezeigt, damit eine liegengebliebene
@@ -2151,7 +2151,7 @@ if ($ws_frame) {
 /**
  * O8: die Zeile "Tragen alle Formulare das Merkmal?" am FERTIGEN HTML - jedes
  * Formular muss ein Merkmal mit 64 Hexzeichen tragen. Das Suchmuster ist
- * zusammengesetzt, damit diese Datei es nicht selbst enthaelt (CLAUDE.md 6).
+ * zusammengesetzt, damit diese Datei es nicht selbst enthaelt (Hausregeln 6).
  */
 function ws_formzeile_einsetzen($html, $ja, $nein, $strich)
 {
