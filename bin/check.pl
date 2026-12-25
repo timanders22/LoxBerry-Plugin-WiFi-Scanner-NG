@@ -251,6 +251,13 @@ if (open($sperre, '>', $sperrdatei)) {
     LOGWARN "Sperrdatei nicht anlegbar ($sperrdatei) - es wird ohne Sperre gearbeitet.";
 }
 
+# Erst die Sperre, dann die Marke: preupgrade.sh legt zuerst die Marke und wartet danach auf die Sperre.
+if (upgrade_laeuft()) {
+    LOGINF "Eine Aktualisierung laeuft - dieser Suchlauf wird uebersprungen.";
+    LOGEND "Uebersprungen.";
+    exit 0;
+}
+
 # Mode override via commandline (used by ws_auftrag.sh for the command bridge):
 # 0|both = Fritzbox + active scan, 1|fritzbox = Fritzbox only, 2|ping = active scan only
 if ($mode ne '') {
@@ -1048,6 +1055,17 @@ sub mqtt_topic_name
 # beantwortet: ein Raspberry ohne Echtzeituhr macht beim ersten
 # Zeitabgleich einen Sprung, und ein Alter kann danach negativ oder
 # stundenlang sein, obwohl alles in Ordnung ist. Ein Zaehler nicht.
+# Marke wie im Minutentakt (cron.01min): gilt hoechstens eine Stunde, nie aus der Zukunft.
+sub upgrade_laeuft
+{
+    open(my $fh, '<:raw', "$lbpdatadir.upgrade_laeuft") or return 0;
+    my $seit = <$fh>;
+    close($fh);
+    return 0 if (!defined $seit || $seit !~ /^\s*(\d+)\s*$/);
+    my $alter = time() - $1;
+    return ($alter >= 0 && $alter < 3600) ? 1 : 0;
+}
+
 sub zaehler_lesen
 {
     my $alt = zustand_lesen();

@@ -109,6 +109,23 @@ for WS_SH in befehlsbruecke.sh ws_haus.sh; do
     fi
 done
 
+# ---------- Einen laufenden Suchlauf abwarten (3.2.32) ----------
+# Er schreibt sein Abbild erst am Ende und legte es sonst im geleerten Datenordner neu an; der gesicherte Stand waere
+# verworfen. Neue Laeufe enden an der Marke (bin/check.pl); Fassungen bis 3.2.31 kennen sie nicht, deshalb haelt
+# dieses Skript die Sperre bis zu seinem Ende.
+WS_SPERRE="$BASE/data/plugins/$PDIR/check.lock"
+if [ -f "$WS_SPERRE" ] && [ -r "$WS_SPERRE" ] && command -v flock >/dev/null 2>&1; then
+    exec 7<"$WS_SPERRE"
+    if ! flock -n 7; then
+        echo "<INFO> Ein Suchlauf laeuft noch - es wird hoechstens 90 Sekunden gewartet."
+        if flock -w 90 7; then
+            echo "<OK> Der Suchlauf ist fertig."
+        else
+            echo "<INFO> Der Suchlauf laeuft weiter - die Aktualisierung geht trotzdem weiter."
+        fi
+    fi
+fi
+
 # ---------- E9 (Gruppe 14, 3.2.15): den MQTT-Listener der Vorfassung abraeumen ----------
 #
 # Den eigenen Listener (bin/mqtt_listener.pl) gibt es seit 3.2.15 nicht mehr; Befehle nimmt die Befehlsbruecke an.

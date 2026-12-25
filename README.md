@@ -9,6 +9,10 @@ Holland](https://github.com/Gagi2k/LoxBerry-Plugin-WifiScanner) (Apache
 License 2.0). Herkunft und die vollständige Liste der Änderungen stehen in
 [NOTICE](NOTICE).
 
+## Neu in 3.2.32
+
+- **Behoben – Suchlauf während eines Updates:** Ein Suchlauf, der beim Beginn des Updates schon lief, schrieb sein Ergebnis in den gerade geleerten Datenordner; der gesicherte Stand wurde dann verworfen, und das Installationsprotokoll warnte. Das Update wartet jetzt bis zu 90 Sekunden auf das Ende des Suchlaufs, und während des Updates beginnt kein neuer.
+
 ## Neu in 3.2.31
 
 - **Neuer Reiter „Schaubild“:** Er zeigt, wer beim letzten Suchlauf da war und worüber die Person gefunden wurde, dazu den Stand der Suche. Suchlauf, Takt, Suchweg und regelmäßige Suche lassen sich dort bedienen; das ist ab Werk gesperrt. Der Probelauf zeigt, was gesendet würde, und darunter stehen die letzten 20 Befehle.
