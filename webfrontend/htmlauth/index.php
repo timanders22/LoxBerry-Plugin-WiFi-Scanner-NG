@@ -28,6 +28,9 @@
  * Webserver gemessen am 26.08.2026.
  */
 
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen(array('macs' => 1, 'tts_ziel_art' => 1, 'tts_ziel_ein' => 1, 'tts_ziel_laut' => 1, 'tts_ziel_loeschen' => 1,
+    'tts_ziel_sprache' => 1, 'tts_ziel_wo' => 1, 'uloeschen' => 1, 'username' => 1));
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 ini_set('display_errors', '0');
 
@@ -190,6 +193,9 @@ $ws_fmt = ws_formtoken($ws_cfg);
 $ws_war_post = (isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '') === 'POST';
 $ws_misslungen = array();   // O9: "Der Vorgang ist nicht gelungen"
 $ws_eingaben = array();     // X-2: formular, werte, zeilen, falsch
+$ws_sb = require __DIR__ . '/schaubild_linie.php';
+$ws_sb_felder = '<input data-role="none" type="hidden" name="fmt" value="' . ws_e($ws_fmt) . '"><input data-role="none" type="hidden" name="activetab" value="tab-schaubild">';
+if (!$ws_war_post) { schaubild_abruf($ws_sb, $ws_sb_felder); }
 $ws_flash_datei = $ws_p['datadir'] . '/einmalmeldung.json';
 if (!$ws_war_post && is_file($ws_flash_datei)) {
     $ws_flash = @json_decode((string) @file_get_contents($ws_flash_datei), true);
@@ -429,7 +435,7 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST') 
  * hausstandard_pruefen.py sie, und die Kongruenz mit Leiste und Flaechen
  * prueft der Reiter Test nach.
  * ------------------------------------------------------------------ */
-$ws_reiter = array('tab-settings', 'tab-mqtt', 'tab-loxone', 'tab-test', 'tab-log');
+$ws_reiter = array('tab-settings', 'tab-schaubild', 'tab-mqtt', 'tab-loxone', 'tab-test', 'tab-log');
 $ws_tab = 'tab-settings';
 if (isset($_POST['activetab']) && in_array((string) $_POST['activetab'], $ws_reiter, true)) {
     $ws_tab = (string) $_POST['activetab'];
@@ -457,6 +463,13 @@ if (isset($_POST['activetab']) && in_array((string) $_POST['activetab'], $ws_rei
  * Adresse verschwand aus der Konfiguration (Pruefer Oberflaeche Nr. 2, 7, 8).
  * Ausnahme nach Entscheidung 19: Leerraum am Rand wird still abgeschnitten.
  */
+if ($ws_war_post && isset($_POST['action']) && $_POST['action'] === 'schaubild') {
+    list($ws_sb_ok, $ws_sb_satz) = schaubild_absenden($ws_sb, $_POST);
+    if (!$ws_sb_ok) { $ws_misslungen[] = ws_e($ws_sb_satz); }
+    elseif (ws_post_text('sb_tun') === 'einst') { $ws_meldungen[] = ws_e($ws_sb_satz); }
+    else { $ws_hinweise[] = ws_e($ws_sb_satz); }
+    $ws_tab = 'tab-schaubild';
+}
 /* Sprachansagen, eigenes Formular. Die Testansage spricht immer. */
 /* 3.2.28: Testmeldung an SignalBot (Knopf unter den Sprachansagen) - wie die Testansage darunter. */
 if ((isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST') && isset($_POST['meld_test'])) {
@@ -1028,7 +1041,14 @@ function ws_person_zustand(array $z, $name, $frisch)
 
 /* --- Knoepfe --- */
 .sm-knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; align-items: stretch; }
-.sm-knopfreihe form { margin: 0; display: flex; }
+.sm-knopfreihe form { margin: 0; display: flex; flex-wrap: wrap; gap: 10px; max-width: 100%; }
+.sm-knopfreihe form > label, .sm-knopfreihe form > input { align-self: center; }
+@media (max-width: 640px) {
+    .sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn { min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; flex-shrink: 1; }
+    .sm-wrap select[data-role], .sm-wrap textarea[data-role], .sm-wrap input[data-role] { max-width: 100%; box-sizing: border-box; }
+    .sm-wrap label { white-space: normal; }
+    .sm-wrap code, .sm-wrap .sm-mono { overflow-wrap: anywhere; }
+}
 .sm-wrap .sm-knopfreihe .sm-btn, .sm-wrap a.sm-btn, .sm-wrap button.sm-btn {
     flex: 0 0 auto; min-width: 250px; text-align: center; display: inline-flex;
     align-items: center; justify-content: center; line-height: 1.25;
@@ -1144,6 +1164,8 @@ if ($ws_alter >= 0 && !$ws_frisch) { ?>
 <div class="sm-tabs">
 	<a class="sm-tab<?= $ws_tab === 'tab-settings' ? ' sm-active' : '' ?>" data-ziel="tab-settings"
 	   href="index.php?form=settings"><?= ws_e(ws_t('REITER.EINSTELLUNGEN')) ?></a>
+	<a class="sm-tab<?= $ws_tab === 'tab-schaubild' ? ' sm-active' : '' ?>" data-ziel="tab-schaubild"
+	   href="index.php?form=schaubild"><?= ws_e(ws_t('SCHAUBILD.REITER')) ?></a>
 	<a class="sm-tab<?= $ws_tab === 'tab-mqtt' ? ' sm-active' : '' ?>" data-ziel="tab-mqtt"
 	   href="index.php?form=mqtt"><?= ws_e(ws_t('REITER.MQTT')) ?></a>
 	<a class="sm-tab<?= $ws_tab === 'tab-loxone' ? ' sm-active' : '' ?>" data-ziel="tab-loxone"
@@ -1316,6 +1338,12 @@ if ($ws_alter >= 0 && !$ws_frisch) { ?>
 </div>
 
 </div>
+
+<!-- ================= Reiter: Schaubild ================= -->
+<div class="sm-seite<?= $ws_tab === 'tab-schaubild' ? ' sm-active' : '' ?>" id="tab-schaubild">
+<h2><?= ws_e(ws_t('SCHAUBILD.REITER')) ?></h2>
+<?= schaubild_reiter_html($ws_sb, $ws_sb_felder) ?>
+</div><!-- /tab-schaubild -->
 
 <!-- ================= Reiter: MQTT / Uebertragungsweg ================= -->
 <div class="sm-seite<?= $ws_tab === 'tab-mqtt' ? ' sm-active' : '' ?>" id="tab-mqtt">
@@ -1783,6 +1811,8 @@ $ws_probe = function (array $soll, $datei) {
 };
 list($ws_ro, $ws_rt) = $ws_probe($ws_reiter, __FILE__);
 $ws_add(ws_t('TEST.P_REITER'), $ws_ro, $ws_rt);
+list($ws_ro, $ws_rt) = schaubild_pruefzeile($ws_sb);
+$ws_add(ws_t('SCHAUBILD.PRUEFUNG'), $ws_ro ? 1 : 0, ws_e($ws_rt));
 
 // 4. Tragen alle Formulare das Merkmal?
 //    O8 (Durchgang 02.10.2026): gezaehlt wird JE FORMULAR am gerenderten HTML,
@@ -2142,6 +2172,7 @@ foreach ($ws_z as $ws_zz) {
 	zeige(<?= json_encode($ws_tab) ?>);
 })();
 </script>
+<script src="beschriftung.js?v=<?= (int) @filemtime(__DIR__ . '/beschriftung.js') ?>" defer></script>
 <?php
 echo ws_formzeile_einsetzen((string) ob_get_clean(), $ws_ja, $ws_nein, $ws_strich);
 if ($ws_frame) {

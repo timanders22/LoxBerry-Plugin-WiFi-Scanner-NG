@@ -45,6 +45,8 @@
  * hier eigentlich unnoetig - beide Dateien liegen im selben Verzeichnis -
  * aber er kostet nichts und faengt den Fall ab, dass jemand nur diese Datei
  * kopiert hat. */
+require_once __DIR__ . '/eingaben.php';
+eingaben_pruefen();
 $ws_lib = __DIR__ . '/ws_lib.php';
 if (!is_file($ws_lib)) {
     $ws_home = getenv('LBHOMEDIR');
@@ -62,6 +64,7 @@ if ($ws_lib === '' || !is_file($ws_lib)) {
     exit;
 }
 require_once $ws_lib;
+schaubild_band_http('aktion', array('wert'));
 
 /* ------------------------------------------------------------------
  * Parameter EINMAL einsammeln.
@@ -117,7 +120,7 @@ $ws_soll = ws_token($ws_cfg);
 
 function ws_token_ok($soll, $ist)
 {
-    return ($soll !== '' && is_string($ist) && $ist !== '' && hash_equals($soll, $ist));
+    return ($soll !== '' && is_string($ist) && $ist !== '' && schaubild_band_frei(hash_equals($soll, $ist)));
 }
 
 /* ---------------- endpunkt_ein (Gruppe 14, E6) ----------------

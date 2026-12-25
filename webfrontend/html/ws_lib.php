@@ -6,6 +6,7 @@ require_once __DIR__ . '/meldung.php';     // Statusmeldungen an SignalBot (seit
  * laufen darueber, in allen Linien gleich (Auftrag des Hausherrn 12.11.2026); diese Linie uebergibt nur ihre
  * Beschreibung (ws_sicherung_beschreibung()). Antwortet als Einstieg mit 403. */
 require_once __DIR__ . '/sicherung.php';
+require_once __DIR__ . '/schaubild.php';
 /**
  * WifiScanner - gemeinsame Hilfsfunktionen
  *
@@ -1188,6 +1189,8 @@ function ws_vorgaben()
         'BASE.BEFEHLE_EINGREIFEND_EIN' => '0',
         'BASE.HAUS_ABNEHMER'           => '0',
         'BASE.WECKPAKET'               => '0',
+        'BASE.SCHAUBILD_TAKT'          => '10',
+        'BASE.SCHAUBILD_STEUERN'       => '0',
     );
 }
 
@@ -1265,9 +1268,12 @@ function ws_wert_pruefen($schluessel, $wert)
     $schalter = array('BASE.FRITZBOX_ENABLE', 'BASE.ENABLED', 'BASE.ACTIVE_SCAN',
                       'BASE.USE_CACHE', 'BASE.UDP_ENABLE', 'BASE.PING_CMD',
                       'BASE.ENDPUNKT_EIN', 'BASE.BEFEHLE_MQTT_EIN', 'BASE.BEFEHLE_EINGREIFEND_EIN',
-                      'BASE.HAUS_ABNEHMER', 'BASE.WECKPAKET');
+                      'BASE.HAUS_ABNEHMER', 'BASE.WECKPAKET', 'BASE.SCHAUBILD_STEUERN');
     if (in_array($schluessel, $schalter, true)) {
         return preg_match('/^[01]$/', $w) === 1 ? '' : 'nur 0 oder 1';
+    }
+    if ($schluessel === 'BASE.SCHAUBILD_TAKT') {
+        return preg_match('/^[0-9]{1,2}\z/', $w) === 1 && (int) $w >= 5 && (int) $w <= 60 ? '' : 'nur 5 bis 60';
     }
     if ($schluessel === 'BASE.CRON') {
         return in_array($w, ws_takte(), true) ? '' : 'nur ' . implode(', ', ws_takte());
@@ -1368,6 +1374,17 @@ function ws_ansage_schluessel()
 function ws_ansage_vorgaben()
 {
     return array('tts' => ansage_werk_block(), 'ansage_regeln' => ansage_regeln_vorgaben(), 'ansage_haken' => array('ausfall' => 1), 'meldung' => meld_vorgaben(ws_meld_haken_vorgabe(), ws_meld_haken_vorgabe()), 'ansage_token_herkunft' => array(), 'ansage_aus_datei' => 0);
+}
+
+/** Der Satz, warum ein Schluessel der Sprachansagen nicht gilt (nie ein Wert); ohne Kennung des Moduls der allgemeine Satz. */
+function ws_ansage_warum($k, $w)
+{
+    $g = '';
+    if ($k === 'tts' && is_array($w)) { ansage_wert_pruefen(ansage_sicherung_bereinigen($w), $g, ws_ansage_modi()); }
+    if ($k === 'ansage_regeln' && is_array($w)) { ansage_regeln_wert($w, $g); }
+    if ($g === '') { return ws_t('ANSAGEPLUGIN.M_FEHL'); }
+    $t = ansage_kennung_text($g, ws_ansage_k());
+    return strpos($t, $k . '.') === 0 ? $t : $k . ': ' . $t;
 }
 
 /** Wertpruefung fuer die Sprachansagen: null = nicht meine Schluessel, sonst tauglich ja/nein. */
@@ -1983,7 +2000,7 @@ function ws_sicherung_beschreibung()
 /** Die Schluessel, die eine Sicherung bis 3.2.14 noch nicht trug (seit 3.2.15) - sie behalten den geltenden Wert. */
 function ws_sicherung_spaeter()
 {
-    return array_values(array_diff(ws_neue_schluessel(), array('BASE.UDP_ENABLE')));
+    return array_merge(array_values(array_diff(ws_neue_schluessel(), array('BASE.UDP_ENABLE'))), array('BASE.SCHAUBILD_TAKT', 'BASE.SCHAUBILD_STEUERN'));
 }
 
 /**
@@ -2069,7 +2086,7 @@ function ws_sicherung_pruefen($k, $w, $neu = null, $roh = null)
 {
     $aw = ws_ansage_wert($k, $w);
     if ($aw !== null) {
-        return $aw ? '' : ws_t('ANSAGEPLUGIN.M_FEHL');
+        return $aw ? '' : ws_e(ws_ansage_warum((string) $k, $w));
     }
     if (!is_array($w)) {
         return sprintf(ws_t('EINST.SICH_WERT'), ws_e((string) $k), ws_e('kein Abschnitt'));
@@ -3288,7 +3305,7 @@ function ws_listener_reste()
     $skript = $p['bindir'] . '/mqtt_listener.pl';
     $pids = array();
     foreach ((array) @scandir('/proc') as $e) {
-        if (!ctype_digit((string) $e)) { continue; }
+        if (preg_match('/^[0-9]+\z/', (string) $e) !== 1) { continue; }
         $roh = @file_get_contents('/proc/' . $e . '/cmdline');
         if ($roh === false || $roh === '') { continue; }
         $a = explode("\0", rtrim($roh, "\0"));
