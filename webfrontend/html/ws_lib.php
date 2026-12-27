@@ -7,6 +7,7 @@ require_once __DIR__ . '/meldung.php';     // Statusmeldungen an SignalBot (seit
  * Beschreibung (ws_sicherung_beschreibung()). Antwortet als Einstieg mit 403. */
 require_once __DIR__ . '/sicherung.php';
 require_once __DIR__ . '/schaubild.php';
+require_once __DIR__ . '/gesund.php';
 /**
  * WifiScanner - gemeinsame Hilfsfunktionen
  *
@@ -299,7 +300,8 @@ function ws_upgrade_alter()
     if (!preg_match('/^[0-9]{1,12}$/', $roh)) {
         return -1;
     }
-    return time() - (int) $roh;
+    $alter = time() - (int) $roh;
+    return $alter < -300 ? -1 : max(0, $alter);
 }
 
 /**
@@ -321,18 +323,20 @@ function ws_config_read($erzeugen = true)
     /* Nicht heilen, solange die Marke gilt: in der Luecke holt postinstall.sh
      * die Zweitschrift zurueck und postupgrade.sh die Sicherung. Eine
      * Selbstheilung dazwischen legte nur einen dritten Stand daneben. */
-    /* 3.2.24: aus der Zweitschrift unter dem Namen des Hausstandards; fehlt sie, aus der unter dem alten Namen
-     * (bis 3.2.23 schrieb die Oberflaeche nur diese). */
-    $ws_heil_aus = is_file($p['backup']) ? $p['backup']
-        : (($p['backup_alt'] !== '' && is_file($p['backup_alt'])) ? $p['backup_alt'] : '');
-    if (!is_file($file) && $erzeugen && $ws_heil_aus !== '' && !ws_upgrade_laeuft()) {
-        ws_selbstheilung($ws_heil_aus, $file);   // W17 (Gruppe 14): unteilbar, 0600, Ergebnis geprueft
+    if ($erzeugen && !ws_upgrade_laeuft()) {
+        ws_config_heilen();
     }
     if (!is_file($file)) {
         return $out;
     }
+    return ws_config_zerlegen((string) @file_get_contents($file));
+}
+
+function ws_config_zerlegen($text)
+{
+    $out = array();
     $section = '';
-    foreach (preg_split('/\R/', (string) @file_get_contents($file)) as $line) {
+    foreach (preg_split('/\R/', (string) $text) as $line) {
         $t = trim($line);
         if ($t === '' || $t[0] === ';' || $t[0] === '#') {
             continue;
@@ -354,6 +358,81 @@ function ws_config_read($erzeugen = true)
         $out[$section . '.' . $key] = $val;
     }
     return $out;
+}
+
+/** 'leer' (auch die Paketvorgabe ohne Person und Merkwort), 'kaputt' oder 'ok'. Dieselbe Probe wie ws_cfg_heil() in
+ *  den Installationsskripten, aber eine Zeile zu viel oder ein fehlender letzter Umbruch gilt nicht als Schaden. */
+function ws_config_lage($text)
+{
+    if ($text === false || strpos($text, "\0") !== false) { return 'kaputt'; }
+    $c = ws_config_zerlegen($text);
+    if (!$c) { return preg_match('/^[ \t]*[^;#\[\s]/m', $text) === 1 ? 'kaputt' : 'leer'; }
+    $n = isset($c['BASE.USERS']) ? $c['BASE.USERS'] : '';
+    if (!preg_match('/^[0-9]{1,4}\z/', $n)) { return 'kaputt'; }
+    for ($i = 1; $i <= (int) $n; $i++) {
+        if (!isset($c['USER' . $i . '.NAME'], $c['USER' . $i . '.MACS'])) { return 'kaputt'; }
+    }
+    return (int) $n === 0 && ws_cfg($c, 'BASE.TOKEN') === '' ? 'leer' : 'ok';
+}
+
+/** Pfad der Zweitschrift, die eine verlorene Einstellungsdatei ersetzen kann, sonst ''. $lage wie ws_config_lage(),
+ *  dazu 'fehlt'. Schreibt nichts. */
+function ws_config_verloren(&$lage = '')
+{
+    $p = ws_paths();
+    $da = is_file($p['config']);
+    $ist = $da ? @file_get_contents($p['config']) : '';
+    $lage = $da ? ws_config_lage($ist) : 'fehlt';
+    foreach (array($p['backup'], $p['backup_alt']) as $f) {
+        $z = $f !== '' && is_file($f) ? @file_get_contents($f) : '';
+        if (ws_config_lage($z) !== 'ok') { continue; }
+        $kurz = rtrim((string) $ist);
+        if ($lage === 'ok' && $kurz !== rtrim($z) && strpos($z, $kurz) === 0) { $lage = 'kaputt'; }   // abgeschnitten
+        return $lage === 'ok' ? '' : $f;
+    }
+    return '';
+}
+
+/** Verlorene Einstellungen aus der Zweitschrift zurueckholen; ruft nur die angemeldete Seite. */
+function ws_config_heilen()
+{
+    $p = ws_paths();
+    $quelle = ws_config_verloren($lage);
+    if ($quelle === '' && $lage === 'fehlt') {
+        $quelle = is_file($p['backup']) ? $p['backup'] : (is_file($p['backup_alt']) ? $p['backup_alt'] : '');
+    }
+    ws_zurueckholen($p['config'], $quelle, $lage);
+    $abo = dirname($p['config']) . '/mqtt_subscriptions.cfg';
+    $zweit = dirname(dirname($p['config'])) . '/' . $p['plugin'] . '.backup.mqtt_subscriptions.cfg';
+    if ($p['home'] !== '' && is_file($zweit) && ws_abo_lage($zweit) === 'ok') {
+        ws_zurueckholen($abo, $zweit, ws_abo_lage($abo));
+    }
+}
+
+/** Die Abo-Datei fuer das MQTT-Gateway V1: ein Thema je Zeile. */
+function ws_abo_lage($datei)
+{
+    if (!is_file($datei)) { return 'fehlt'; }
+    $t = @file_get_contents($datei);
+    if ($t === false || strpos($t, "\0") !== false) { return 'kaputt'; }
+    return trim($t) === '' ? 'leer' : 'ok';
+}
+
+function ws_zurueckholen($datei, $quelle, $lage)
+{
+    if ($quelle === '' || $lage === 'ok') { return; }
+    $beiseite = $lage === 'kaputt' ? $datei . '.kaputt' : '';
+    if ($beiseite !== '') {
+        if (!@rename($datei, $beiseite)) { return; }
+        @chmod($beiseite, 0600);
+    }
+    if (!ws_selbstheilung($quelle, $datei)) {
+        if ($beiseite !== '') { @rename($beiseite, $datei); }
+        return;
+    }
+    $satz = basename($datei) . ($beiseite !== '' ? ' war beschaedigt (liegt als .kaputt daneben)' : ' fehlte oder war leer')
+        . ' und wurde aus der Zweitschrift zurueckgeholt.';
+    if (ws_log_file() !== '') { ws_ansage_zeile($satz); } else { error_log('wifi_ng: ' . $satz); }
 }
 
 /** Wert lesen, mit Vorgabe. */
@@ -387,7 +466,7 @@ function ws_config_write($cfg)
      *
      * Fail closed: im Zweifel nicht schreiben. Der Aufrufer meldet den
      * Fehlschlag, ein stiller Vorgabewert waere eine Annahme (Hausregeln 4). */
-    if (ws_upgrade_laeuft()) {
+    if (ws_upgrade_laeuft() || ws_config_verloren() !== '') {
         return false;
     }
     @mkdir(dirname($p['config']), 0775, true);
@@ -783,12 +862,12 @@ function ws_mqtt_gateway_info()
     }
     // Der Schluessel heisst Gatewayautostart, NICHT Autostart. Fuenf Plugins
     // haben den falschen Namen benutzt und die Warnung deshalb immer gezeigt.
-    $auto = isset($j['Mqtt']['Gatewayautostart']) ? $j['Mqtt']['Gatewayautostart'] : '';
+    $auto = isset($j['Mqtt']['Gatewayautostart']) ? $j['Mqtt']['Gatewayautostart'] : null;
     // W23 (Gruppe 14): der Broker aus demselben Block - EIN Lesen.
     $host = isset($j['Mqtt']['Brokerhost']) && is_scalar($j['Mqtt']['Brokerhost']) ? trim((string) $j['Mqtt']['Brokerhost']) : '';
     $port = isset($j['Mqtt']['Brokerport']) && is_numeric($j['Mqtt']['Brokerport']) ? (int) $j['Mqtt']['Brokerport'] : 1883;
     $info = array(
-        'autostart' => in_array((string) $auto, array('1', 'true'), true),
+        'autostart' => gesund_autostart($auto),
         'fassung'   => isset($j['Mqtt']['Gatewayversion']) ? (int) $j['Mqtt']['Gatewayversion'] : 0,
         'broker'    => $host === '' ? '' : $host . ($port !== 1883 ? ':' . $port : ''),
     );
@@ -2985,74 +3064,16 @@ function ws_v2_gateway_fassung($home)
     return 0;
 }
 
-/**
- * Die Abos des MQTT-Gateways V2 aus config/system/subscriptions.json (Subscriptions[].Id je Thema, Noncached):
- * array(Thema => Noncached ja/nein), null = nicht lesbar. Form wie MGiSmart 1.1.28 mg_v2_abos() und Govee 0.9.30
- * gv_mqtt_v2_haken_lage(); die Datei liest ws_v2_haken_lage().
- */
+/** Die angehakten Themen des MQTT-Gateways V2 (gesund.php): Thema => Noncached, null = nicht lesbar. */
 function ws_v2_abos($daten)
 {
-    if (!is_array($daten)) {
-        return null;
-    }
-    $liste = array();
-    foreach (array('Subscriptions', 'subscriptions') as $s) {
-        if (isset($daten[$s]) && is_array($daten[$s])) {
-            $liste = $daten[$s];
-            break;
-        }
-    }
-    $abo = array();
-    foreach ($liste as $e) {
-        if (!is_array($e)) {
-            continue;
-        }
-        $id = '';
-        foreach (array('Id', 'id', 'Topic', 'topic') as $k) {
-            if (isset($e[$k]) && is_string($e[$k])) {
-                $id = $e[$k];
-                break;
-            }
-        }
-        if ($id === '') {
-            continue;
-        }
-        $nc = false;
-        foreach (array('Noncached', 'noncached') as $k) {
-            if (isset($e[$k])) {
-                $nc = ($e[$k] === true || in_array(strtolower(trim((string) $e[$k])), array('1', 'true', 'yes', 'on'), true));
-            }
-        }
-        $abo[$id] = $nc;
-    }
-    return $abo;
+    return gesund_abos($daten);
 }
 
-/**
- * Soll gegen Ist, rein (liest nichts): array(1|0, fehlt[], noncached_fehlt[], noncached_zu_viel[], angehakt, soll).
- * Soll je Zeile array('thema' => volles Thema, 'name' => Gateway-Name, 'noncached' => bool). Noncached wird in
- * beide Richtungen verglichen: fehlt es, reicht das Gateway einen gleichen Wert nicht weiter (nach einem Neustart
- * des Miniservers bliebe der Eingang stehen); steht es zu viel, geht jeder Wert erneut an den Miniserver.
- */
+/** Soll gegen Ist (gesund.php): array(1|0, fehlt, noncached_fehlt, noncached_zu_viel, angehakt, soll). */
 function ws_v2_haken_abgleich(array $soll, array $abo)
 {
-    $fehlt = array();
-    $nc_fehlt = array();
-    $nc_zuviel = array();
-    $da = 0;
-    foreach ($soll as $e) {
-        if (!array_key_exists($e['thema'], $abo)) {
-            $fehlt[] = $e['name'];
-            continue;
-        }
-        $da++;
-        if ($e['noncached'] && !$abo[$e['thema']]) {
-            $nc_fehlt[] = $e['name'];
-        } elseif (!$e['noncached'] && $abo[$e['thema']]) {
-            $nc_zuviel[] = $e['name'];
-        }
-    }
-    return array(($fehlt || $nc_fehlt || $nc_zuviel) ? 0 : 1, $fehlt, $nc_fehlt, $nc_zuviel, $da, count($soll));
+    return gesund_haken_abgleich($soll, $abo);
 }
 
 /**
@@ -3115,6 +3136,51 @@ function ws_v2_haken_lage($cfg = null)
         $txt .= ' ' . sprintf(ws_t('TEST.V2_NC_ZUVIEL'), implode(', ', $nc_zuviel));
     }
     return array($ok, $txt);
+}
+
+/** Die Fakten fuer den Healthcheck (gesund.php); schreibt nichts, sucht nicht. */
+function ws_gesund_lage()
+{
+    $p = ws_paths();
+    $c = ws_config_read(false);
+    $zweit = ws_config_verloren($lage) !== '';
+    $kaputt = $lage === 'kaputt';
+    $personen = ws_users($c);
+    $ein = ws_cfg($c, 'BASE.ENABLED', '0') === '1';
+    $udp = ws_cfg($c, 'BASE.UDP_ENABLE', '0') === '1';
+    $z = ws_zustand_lesen();
+    $alter = ws_zustand_alter($z);
+    $b = array($zweit ? array(3, gesund_t('KONFIG_FEHLT')) : gesund_b_konfig($kaputt));
+    if (!$personen) {
+        $b[] = $kaputt || $zweit ? null : gesund_b_einrichten(ws_t('T.KEINE_PERSONEN'));
+    } elseif (!$ein) {
+        $b[] = gesund_b_aus();
+    } else {
+        $frist = max(900, ws_frist_sekunden($c));
+        $b[] = ws_cron_current() === '' ? array(3, ws_t('GESUND.ZEITPLAN')) : null;
+        $b[] = gesund_b_alter('LAUF', $alter, $frist);
+        // Seit wann der Suchlauf gestoert ist, haelt ws_ansage_flanke() fest.
+        $m = gesund_json($p['datadir'] . '/ansage_flanke.json');
+        $seit = $z['ok'] === 0 && !empty($m['ausfall']['z']) && isset($m['ausfall']['s']) ? time() - (int) $m['ausfall']['s'] : 0;
+        $lage = gesund_b_alter('LAUF', $seit, max(3600, $frist), $frist);
+        if ($lage !== null) {
+            $aussage = array_filter($z['personen'], function ($e) { return !empty($e['aussage']); });
+            $b[] = array($aussage ? max(4, $lage[0]) : $lage[0], sprintf(ws_t('GESUND.GESTOERT'), gesund_dauer($seit)));
+        }
+    }
+    if ($personen) {
+        $weg = ws_modus(ws_cfg($c, 'BASE.FRITZBOX_ENABLE', '0'), ws_cfg($c, 'BASE.ACTIVE_SCAN', '0')) >= 0;
+        $b[] = gesund_b_fehlt($weg ? array() : array(ws_t('BILD.SUCHWEG')));
+        foreach ($personen as $u) {
+            list($gueltig) = ws_adressen_zerlegen($u['macs']);
+            if (!$gueltig && $u['name'] !== '') { $b[] = array(4, sprintf(ws_t('EINST.M_OHNE_ADRESSE'), ws_kurz($u['name']))); }
+        }
+        list($haus) = ws_haus_zustand($c);
+        if ($haus === 0) { $b[] = array(gesund_hochfahren('DIENST_FOLGT') !== null ? 6 : 4, ws_t('GESUND.HAUS_STEHT')); }
+        if ($haus === 3) { $b[] = array(6, ws_t('GESUND.HAUS_STUMM')); }
+    }
+    return array('bereit' => (bool) $personen, 'befunde' => $b, 'gut' => gesund_gut('LAUF', $alter),
+        'mqtt' => $ein && !$udp ? 'broker' : '', 'haken' => $ein && !$udp ? ws_v2_haken_soll($c) : null);
 }
 
 /** UDP-Eingang des MQTT-Gateways (general.json Mqtt.Udpinport, sonst 11884). */
@@ -3389,7 +3455,7 @@ function ws_werte_hinweise(?array $cfg = null)
 function ws_selbstheilung($quelle, $ziel)
 {
     $inhalt = @file_get_contents($quelle);
-    if ($inhalt === false || preg_match('/^\s*\[BASE\]\s*$/mi', (string) $inhalt) !== 1) {
+    if ($inhalt === false || (basename($ziel) === 'wifi_scanner.cfg' && preg_match('/^\s*\[BASE\]\s*$/mi', (string) $inhalt) !== 1)) {
         error_log('wifi_ng: Zweitschrift ' . basename($quelle) . ' nicht brauchbar - keine Selbstheilung.');
         return false;
     }

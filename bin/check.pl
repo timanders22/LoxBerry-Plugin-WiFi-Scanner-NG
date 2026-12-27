@@ -1055,7 +1055,7 @@ sub mqtt_topic_name
 # beantwortet: ein Raspberry ohne Echtzeituhr macht beim ersten
 # Zeitabgleich einen Sprung, und ein Alter kann danach negativ oder
 # stundenlang sein, obwohl alles in Ordnung ist. Ein Zaehler nicht.
-# Marke wie im Minutentakt (cron.01min): gilt hoechstens eine Stunde, nie aus der Zukunft.
+# Marke wie im Minutentakt (cron.01min): gilt hoechstens eine Stunde und bis 300 s voraus.
 sub upgrade_laeuft
 {
     open(my $fh, '<:raw', "$lbpdatadir.upgrade_laeuft") or return 0;
@@ -1063,7 +1063,7 @@ sub upgrade_laeuft
     close($fh);
     return 0 if (!defined $seit || $seit !~ /^\s*(\d+)\s*$/);
     my $alter = time() - $1;
-    return ($alter >= 0 && $alter < 3600) ? 1 : 0;
+    return ($alter >= -300 && $alter < 3600) ? 1 : 0;
 }
 
 sub zaehler_lesen

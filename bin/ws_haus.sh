@@ -104,7 +104,7 @@ if ! flock -n 8; then echo "Ein anderer Start oder Halt haelt die Sperre."; exit
 if [ -f "$MARKE" ]; then
     jetzt=$(date +%s); seit=$(cat "$MARKE" 2>/dev/null)
     case "$seit" in ''|*[!0-9]*) seit=0 ;; esac
-    if [ "$seit" -le "$jetzt" ] && [ $((jetzt - seit)) -lt 3600 ]; then
+    if [ "$seit" -le $((jetzt + 300)) ] && [ $((jetzt - seit)) -lt 3600 ]; then
         echo "Aktualisierung im Gang - der Haus-Abnehmer startet danach."; exit 0
     fi
 fi

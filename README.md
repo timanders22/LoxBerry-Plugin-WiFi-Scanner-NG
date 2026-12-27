@@ -9,6 +9,14 @@ Holland](https://github.com/Gagi2k/LoxBerry-Plugin-WifiScanner) (Apache
 License 2.0). Herkunft und die vollständige Liste der Änderungen stehen in
 [NOTICE](NOTICE).
 
+## Neu in 3.2.33
+
+- **Neu – Zustand im Healthcheck des LoxBerry:** Das Plugin meldet dem LoxBerry selbst, ob es arbeitet. Geprüft wird: Zeitplan und Alter des letzten Suchlaufs, eine länger anhaltende Störung der Suche, Personen ohne Adresse, die Schnellprüfung beim Weggehen, der Weg über MQTT und die Haken im MQTT-Gateway V2. Zu sehen ist das in LoxBerry unter *Healthcheck*.
+- Fehlt in der `general.json` die Angabe, ob das MQTT-Gateway von selbst startet (LoxBerry 3.0), gilt es jetzt wie bei LoxBerry selbst als eingeschaltet. Bisher meldete das Plugin dort zu Unrecht, das Gateway sei aus.
+- Gehen die Einstellungen verloren oder sind sie beschädigt, holt das Öffnen der Seite sie aus der Zweitschrift zurück. Bisher überschrieb es dann auch die Zweitschrift mit den Vorgaben.
+- Wird eine abgebrochene Aktualisierung wiederholt, etwa nach einem Stromausfall, kommen Einstellungen und Daten auf den Stand davor zurück.
+- Springt die Uhr des LoxBerry während einer Aktualisierung zurück, ruht der Hintergrundlauf trotzdem bis zu ihrem Ende. Bisher konnte er mitten in der Aktualisierung anlaufen.
+
 ## Neu in 3.2.32
 
 - **Behoben – Suchlauf während eines Updates:** Ein Suchlauf, der beim Beginn des Updates schon lief, schrieb sein Ergebnis in den gerade geleerten Datenordner; der gesicherte Stand wurde dann verworfen, und das Installationsprotokoll warnte. Das Update wartet jetzt bis zu 90 Sekunden auf das Ende des Suchlaufs, und während des Updates beginnt kein neuer.
@@ -391,8 +399,10 @@ Dreifache des Takts.
 | `USERS` | Anzahl der Personen; je Person ein Abschnitt `[USERn]` |
 
 Beim Speichern legt das Plugin eine Kopie neben dem Konfigordner ab
-(`config/plugins/<ordner>.wifi_scanner.backup`). Sie dient der Selbstheilung,
-wenn die Konfiguration fehlt, und der Rettung bei einer **Aktualisierung**.
+(`config/plugins/<ordner>.backup.wifi_scanner.cfg`). Fehlt die Konfiguration
+oder ist sie leer oder beschädigt, holt das Öffnen der Seite sie daraus zurück;
+eine beschädigte Datei bleibt als `.kaputt` daneben liegen. Die Kopie dient
+auch der Rettung bei einer **Aktualisierung**.
 Eine **Neuinstallation** übernimmt sie nicht: liegt sie — oder eine andere
 Zweitschrift — noch von einer früheren Installation da, legt `preinstall.sh`
 sie nach `<name>.alt` und meldet das mit einer Warnung; die Deinstallation
