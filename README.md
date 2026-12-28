@@ -9,6 +9,17 @@ Holland](https://github.com/Gagi2k/LoxBerry-Plugin-WifiScanner) (Apache
 License 2.0). Herkunft und die vollständige Liste der Änderungen stehen in
 [NOTICE](NOTICE).
 
+## Neu in 3.2.34
+
+- **„Der WLAN-Scanner ist seit einer Viertelstunde gestört“ zählt nur geprüfte Zeit:** War der LoxBerry aus oder die Suche abgeschaltet, beginnt die Viertelstunde neu. Bisher kam die Meldung nach einer Pause schon beim ersten gescheiterten Suchlauf, etwa wenn die Fritz!Box noch startete. Das gilt für jeden Takt, auch für den stündlichen. Wird die Suche während einer gemeldeten Störung abgeschaltet, endet die Störung ohne „läuft wieder“.
+- **Suchaufträge zählen nicht mit:** Ob der Scanner gestört ist, entscheidet nur die regelmäßige Suche, in den Meldungen wie im Healthcheck. Bisher hieß es „Der WLAN-Scanner läuft wieder“, wenn die Fritz!Box noch gestört war und ein Suchauftrag nur mit Ping gelang; danach kam die Störung noch einmal.
+- **Keine Störungsmeldung ohne Einrichtung:** Ist noch keine Person angelegt oder die regelmäßige Suche ausgeschaltet, meldet und sagt das Plugin keinen Ausfall an, wie es auch der Healthcheck hält. Ein gescheiterter Suchauftrag aus Loxone steht weiter im Reiter *Einstellungen* und in `status/ok`.
+- **Suche läuft weiter, wenn eine Ansage hängt:** Kam die Weitergabe einer Meldung nicht zurück, blieben alle weiteren Suchläufe aus. Jetzt bricht das Plugin sie nach 15 Sekunden ab.
+- **Ansagen und SignalBot:** Hat sich eine Störung schon erledigt, bevor die Meldung hinausgeht, wird sie nicht mehr gesendet. Was während einer laufenden Ansage dazukommt, geht gleich danach hinaus und bleibt nicht liegen. Tritt dieselbe Störung nach einer Entwarnung bald wieder ein und hält an, kommt die zweite Meldung, sobald die eingestellte Sperre („Dieselbe Meldung frühestens wieder nach“) vorbei ist; bisher blieb sie aus. Wird eine Meldung eingeschaltet, während die Störung schon besteht, kommt sie nach der üblichen Wartezeit einmal; bisher blieb sie aus. Wer die Ansage ausschaltet, während eine Meldung noch auf das Ende der Sperre wartet, bekommt sie über SignalBot, sofern das eingeschaltet ist.
+- **Healthcheck bei voller oder gesperrter Speicherkarte:** Lassen sich Daten- oder Konfigurationsordner des Plugins nicht beschreiben, nennt der Healthcheck das jetzt als Warnung.
+- **SignalBot ohne Broker:** Ist der MQTT-Broker gerade nicht erreichbar, holt das Plugin die Meldung nach, sobald er wieder da ist, auch die Entwarnung. Bisher ging sie verloren.
+- **Healthcheck ohne Meldeweg:** Der Healthcheck zeigt eine Störung jetzt auch dann, wenn weder Ansage noch SignalBot eingerichtet ist.
+
 ## Neu in 3.2.33
 
 - **Neu – Zustand im Healthcheck des LoxBerry:** Das Plugin meldet dem LoxBerry selbst, ob es arbeitet. Geprüft wird: Zeitplan und Alter des letzten Suchlaufs, eine länger anhaltende Störung der Suche, Personen ohne Adresse, die Schnellprüfung beim Weggehen, der Weg über MQTT und die Haken im MQTT-Gateway V2. Zu sehen ist das in LoxBerry unter *Healthcheck*.
@@ -108,7 +119,7 @@ License 2.0). Herkunft und die vollständige Liste der Änderungen stehen in
 
 **Ab dieser Fassung sind die Sprachansagen ab Werk an, auch nach einem Update, wenn Sie die Ausgabeart nie gespeichert haben.** Eine gespeicherte Einstellung bleibt, wie sie ist, auch „aus“. **Ausschalten:** Reiter *Einstellungen*, Abschnitt *Sprachansagen*, Ausgabeart **„aus“** wählen und speichern; das bleibt auch nach jedem weiteren Update aus.
 
-* **Was angesagt wird:** nur der Ausfall des Scanners (Suchlauf seit 15 Minuten gestört), und wieder da (nur nach einer angesagten Störung); nachts schweigt das. Ankunft und Anwesenheit werden nicht angesagt.
+* **Was angesagt wird:** nur der Ausfall des Scanners (regelmäßiger Suchlauf seit 15 Minuten gestört, ab der zweiten gescheiterten Suche), und wieder da (nur nach einer angesagten Störung); nachts schweigt das. Ankunft und Anwesenheit werden nicht angesagt.
 * **Wohin:** ab Werk zugleich Loxone Music Server (braucht seine Adresse), Google-Lautsprecher über Chromecast4lox (braucht dort ein Standardgerät oder hier den Namen) und Amazon Echo über Alexa-NG. Ein Ziel, das nicht bereitsteht, wird ohne Fehler übergangen; der Abschnitt *Sprachansagen* sagt, was ihm fehlt. Das Sprechtoken der beiden Plugins müssen Sie nicht abschreiben: Es wird übernommen, in der Konfiguration gespeichert und nachgezogen; ein von Hand eingetragenes bleibt.
 * **Wann nicht:** Nachtruhe 22 bis 7 Uhr (einstellbar, wird nicht nachgeholt; Dringendes spricht trotzdem), dieselbe Ansage höchstens einmal in 30 Minuten (einstellbar) und solange Loxone das retained MQTT-Thema `haus/ansage/ruhe` auf 1 setzt (das gilt auch für Dringendes). Die Testansage spricht immer. Ausgabeart, Ziele und Regeln reisen in der Sicherung mit, das Sprechtoken nie.
 * **Der Dienst wartet nicht auf Lautsprecher:** Gesprochen wird in einem eigenen Vorgang.

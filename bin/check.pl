@@ -721,8 +721,10 @@ if ($ohne_aussage) {
 my $zaehler = zaehler_lesen();
 zustand_schreiben($lauf_ok, $stoerung, \@users, $zaehler);
 # Seit 3.2.17: nur der Ausfall des Scanners als Ansage, nie Ankunft oder Anwesenheit. Die Bruecke legt nur hin und kehrt zurueck; Flanke, Frist und Regeln rechnet sie.
-if ($fritz_konfig || $active_scan) {
-    system('sh', '-c', 'exec php "$0" "$@" >/dev/null 2>&1', "$lbpbindir/ws_ansage.php", 'ausfall', ($lauf_ok ? '0' : '1'), $lbpplugindir, '', '900');
+# Wie im Healthcheck: ohne Person oder ausgeschaltet gibt es keine Stoerung zu melden. Ein Auftrag zaehlt nicht mit, er kann einen anderen Suchweg gehen.
+if (($fritz_konfig || $active_scan) && @users && "$enabled" eq '1' && !$auftrag && $mode eq '') {
+    my $takt = $cron_takt =~ /^[0-9]+$/ && $cron_takt > 0 ? $cron_takt : 3;
+    system('sh', '-c', 'exec timeout -k 5 15 php "$0" "$@" >/dev/null 2>&1', "$lbpbindir/ws_ansage.php", 'ausfall', ($lauf_ok ? '0' : '1'), $lbpplugindir, '', '900', 180 * $takt);
 }
 sendFoundUsers(\@users, $lauf_ok, $zaehler);
 
